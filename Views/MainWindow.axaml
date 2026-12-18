@@ -1,0 +1,295 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:WifiSwitcher.ViewModels"
+        x:Class="WifiSwitcher.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Icon="/Assets/app-icon.ico"
+        Title="Wi-Fi 定时切换助手"
+        Width="1060"
+        Height="780"
+        MinWidth="960"
+        MinHeight="680"
+        Background="{DynamicResource AppBackgroundBrush}"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid RowDefinitions="Auto,*">
+        <!-- Header -->
+        <Border Grid.Row="0" Padding="24,18,24,14">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Image Source="/Assets/app-icon.png" Width="40" Height="40" VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Classes="appTitle" Text="Wi-Fi 定时切换助手" />
+                        <TextBlock Classes="caption" Text="到点断开校园网，自动连接手机热点；失败时提醒你开热点并重试。" />
+                    </StackPanel>
+                </StackPanel>
+
+                <Border Grid.Column="1"
+                        Classes="statusPill"
+                        Classes.running="{Binding IsSchedulerEnabled}"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse Classes="statusDot" Width="8" Height="8" VerticalAlignment="Center" />
+                        <TextBlock Classes="statusPillText" Text="{Binding BadgeText}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="1.05*,0.95*" ColumnSpacing="16" Margin="24,0,24,24">
+            <!-- Left: configuration -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                <Border Classes="card" Margin="0,0,2,0">
+                    <StackPanel Spacing="16">
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="cardTitle" Text="切换配置" />
+                            <TextBlock Classes="caption" Text="热点必须先手动连接一次，让 Windows 保存配置文件；程序会自动匹配对应的配置。" />
+                        </StackPanel>
+
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+                        <StackPanel Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="sectionTitle" Text="网络" />
+                                <TextBlock Grid.Column="1"
+                                           Classes="caption"
+                                           Text="{Binding InterfaceName, StringFormat=无线网卡：{0}（自动识别）}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Classes="fieldLabel" Text="校园网 SSID" />
+                                    <TextBox Text="{Binding CampusSsid, Mode=TwoWay}"
+                                             PlaceholderText="例如 CampusWiFi" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="6">
+                                    <TextBlock Classes="fieldLabel" Text="热点 SSID" />
+                                    <TextBox Text="{Binding HotspotSsid, Mode=TwoWay}"
+                                             PlaceholderText="例如 MyPhone" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+                        <StackPanel Spacing="12">
+                            <TextBlock Classes="sectionTitle" Text="定时" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Classes="fieldLabel" Text="每天触发时间（HH:MM）" />
+                                    <TextBox Text="{Binding TriggerTime, Mode=TwoWay}"
+                                             PlaceholderText="23:30" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="6">
+                                    <TextBlock Classes="fieldLabel" Text="连接等待秒数" />
+                                    <TextBox Text="{Binding TimeoutSecondsText, Mode=TwoWay}"
+                                             PlaceholderText="25" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Spacing="10" Margin="0,4,0,0">
+                                <StackPanel Spacing="2">
+                                    <CheckBox Content="每天重复" IsChecked="{Binding RepeatDaily, Mode=TwoWay}" />
+                                    <TextBlock Classes="caption" Margin="28,0,0,0" Text="取消勾选则触发一次后停止定时" />
+                                </StackPanel>
+                                <StackPanel Spacing="2">
+                                    <CheckBox Content="开机自启"
+                                              IsChecked="{Binding AutoStart, Mode=TwoWay}"
+                                              IsEnabled="{Binding IsAutoStartSupported}" />
+                                    <TextBlock Classes="caption"
+                                               Margin="28,0,0,0"
+                                               Text="仅 Windows 当前用户生效"
+                                               IsEnabled="{Binding IsAutoStartSupported}" />
+                                </StackPanel>
+                                <CheckBox Content="程序启动后自动开始定时"
+                                          IsChecked="{Binding AutoStartScheduler, Mode=TwoWay}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Background="{DynamicResource DangerSubtleBrush}"
+                                CornerRadius="10"
+                                Padding="12,10"
+                                IsVisible="{Binding ValidationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Text="{Binding ValidationMessage}"
+                                       Foreground="{DynamicResource DangerBrush}"
+                                       TextWrapping="Wrap"
+                                       FontSize="13" />
+                        </Border>
+
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Classes="accent action"
+                                    Content="保存设置"
+                                    Command="{Binding SaveSettingsCommand}"
+                                    MinWidth="112" />
+                            <Button Classes="action"
+                                    Content="立即测试切换"
+                                    Command="{Binding TestSwitchCommand}"
+                                    MinWidth="124" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+
+            <!-- Right: status + log -->
+            <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="16">
+                <Border Classes="card">
+                    <StackPanel Spacing="16">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Classes="cardTitle" Text="运行状态" />
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        Spacing="8"
+                                        IsVisible="{Binding IsBusy}">
+                                <ProgressBar IsIndeterminate="True"
+                                             Width="64"
+                                             Height="4"
+                                             VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding BusyText}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Current network -->
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="4">
+                                <TextBlock Classes="caption" Text="当前 Wi-Fi" />
+                                <TextBlock Text="{Binding CurrentWifiName}"
+                                           FontSize="24"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Classes="link"
+                                    Content="刷新"
+                                    Command="{Binding RefreshCurrentWifiCommand}"
+                                    VerticalAlignment="Bottom" />
+                        </Grid>
+
+                        <!-- Switch plan -->
+                        <Border Background="{DynamicResource Surface2Brush}" CornerRadius="12" Padding="14,12">
+                            <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" RowSpacing="4">
+                                <TextBlock Classes="caption" Text="校园网" />
+                                <TextBlock Grid.Row="1"
+                                           Classes="value"
+                                           FontWeight="SemiBold"
+                                           Text="{Binding CampusSsid}"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <StackPanel Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            Spacing="6"
+                                            VerticalAlignment="Center"
+                                            Margin="8,0">
+                                    <Border Background="{DynamicResource CardBackgroundBrush}"
+                                            BorderBrush="{DynamicResource CardBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="999"
+                                            Padding="9,3">
+                                        <TextBlock Text="{Binding TriggerTime}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </Border>
+                                    <Path Data="M 1,6 L 11,6 M 7,2 L 11,6 L 7,10"
+                                          Stroke="{DynamicResource TextTertiaryBrush}"
+                                          StrokeThickness="1.5"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Width="12"
+                                          Height="12"
+                                          VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <TextBlock Grid.Column="2"
+                                           Classes="caption"
+                                           Text="手机热点"
+                                           HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="2"
+                                           Grid.Row="1"
+                                           Classes="value"
+                                           FontWeight="SemiBold"
+                                           Text="{Binding HotspotSsid}"
+                                           HorizontalAlignment="Right"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Scheduler details -->
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <TextBlock Classes="fieldLabel" Text="定时状态" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                    <Ellipse Width="7"
+                                             Height="7"
+                                             Classes="statusDot"
+                                             Classes.running="{Binding IsSchedulerEnabled}"
+                                             VerticalAlignment="Center" />
+                                    <TextBlock Classes="value"
+                                               FontWeight="SemiBold"
+                                               Text="{Binding SchedulerStateText}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnDefinitions="Auto,*">
+                                <TextBlock Classes="fieldLabel" Text="下次触发" />
+                                <TextBlock Grid.Column="1"
+                                           Classes="value"
+                                           HorizontalAlignment="Right"
+                                           Text="{Binding NextRunDisplay}" />
+                            </Grid>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button Classes="accent action"
+                                    Content="开始定时"
+                                    Command="{Binding StartSchedulerCommand}"
+                                    IsEnabled="{Binding !IsSchedulerEnabled}"
+                                    HorizontalAlignment="Stretch" />
+                            <Button Grid.Column="1"
+                                    Classes="action"
+                                    Content="停止定时"
+                                    Command="{Binding StopSchedulerCommand}"
+                                    IsEnabled="{Binding IsSchedulerEnabled}"
+                                    HorizontalAlignment="Stretch" />
+                        </Grid>
+
+                        <!-- Tray tip -->
+                        <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="2,0,0,0" Padding="10,0,0,0">
+                            <TextBlock Classes="caption"
+                                       Text="关闭窗口会最小化到系统托盘，定时任务继续运行；请从托盘菜单选择“退出”才会真正结束程序。" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Log -->
+                <Border Grid.Row="1" Classes="card" Padding="16">
+                    <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="运行日志"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Grid.Column="1"
+                                       Classes="caption"
+                                       Text="最新在上 · 可选中复制"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        <Border Grid.Row="1" Background="{DynamicResource Surface2Brush}" CornerRadius="10" Padding="12,10">
+                            <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto">
+                                <SelectableTextBlock Text="{Binding LogText, Mode=OneWay}"
+                                                     TextWrapping="Wrap"
+                                                     Foreground="{DynamicResource TextSecondaryBrush}"
+                                                     FontSize="12"
+                                                     LineHeight="19" />
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="WifiSwitcher.Views.RetryDialog"
+        Title="无法连接手机热点"
+        Icon="/Assets/app-icon.ico"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Topmost="True"
+        ShowInTaskbar="False"
+        Background="{DynamicResource CardBackgroundBrush}">
+
+    <Border Padding="24">
+        <StackPanel Spacing="16">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <Border Width="40"
+                        Height="40"
+                        CornerRadius="20"
+                        Background="{DynamicResource WarningSubtleBrush}"
+                        VerticalAlignment="Top">
+                    <TextBlock Text="!"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource WarningBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="无法连接手机热点"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="请开启手机热点后重试，或取消本次切换。"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Grid>
+
+            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="10" Padding="12,10">
+                <TextBlock x:Name="MessageText"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="13" />
+            </Border>
+
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        Spacing="10">
+                <Button Content="取消本次"
+                        Click="OnCancelClick"
+                        Classes="action"
+                        MinWidth="96"
+                        IsCancel="True" />
+                <Button x:Name="RetryButton"
+                        Content="重试"
+                        Click="OnRetryClick"
+                        Classes="accent action"
+                        MinWidth="96"
+                        IsDefault="True" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

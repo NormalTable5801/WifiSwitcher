@@ -1,0 +1,139 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="WifiSwitcher.App"
+             xmlns:local="using:WifiSwitcher"
+             RequestedThemeVariant="Default">
+
+    <Application.DataTemplates>
+        <local:ViewLocator />
+    </Application.DataTemplates>
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F2F4F8" />
+                    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="CardBorderBrush" Color="#E1E6EE" />
+                    <SolidColorBrush x:Key="Surface2Brush" Color="#F4F6FA" />
+                    <SolidColorBrush x:Key="DividerBrush" Color="#E3E8F0" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#131A26" />
+                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#445061" />
+                    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#5B6676" />
+                    <SolidColorBrush x:Key="SuccessBrush" Color="#0E6B4C" />
+                    <SolidColorBrush x:Key="SuccessSubtleBrush" Color="#E5F4EC" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="#B42318" />
+                    <SolidColorBrush x:Key="DangerSubtleBrush" Color="#FDECEA" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#93540A" />
+                    <SolidColorBrush x:Key="WarningSubtleBrush" Color="#FDF3E1" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#11151C" />
+                    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#1A2029" />
+                    <SolidColorBrush x:Key="CardBorderBrush" Color="#2A3340" />
+                    <SolidColorBrush x:Key="Surface2Brush" Color="#202733" />
+                    <SolidColorBrush x:Key="DividerBrush" Color="#29323F" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F2F5F9" />
+                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B8C2D0" />
+                    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#95A2B3" />
+                    <SolidColorBrush x:Key="SuccessBrush" Color="#5DD39E" />
+                    <SolidColorBrush x:Key="SuccessSubtleBrush" Color="#16332A" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="#FF8A80" />
+                    <SolidColorBrush x:Key="DangerSubtleBrush" Color="#3A1F1F" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#F2B65A" />
+                    <SolidColorBrush x:Key="WarningSubtleBrush" Color="#3A2C14" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <Fluent2Theme />
+
+        <!-- Surfaces -->
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="20" />
+        </Style>
+
+        <!-- Typography -->
+        <Style Selector="TextBlock.appTitle">
+            <Setter Property="FontSize" Value="21" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.cardTitle">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.sectionTitle">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.fieldLabel">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.caption">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!-- Status pill -->
+        <Style Selector="Border.statusPill">
+            <Setter Property="Background" Value="{DynamicResource Surface2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="999" />
+            <Setter Property="Padding" Value="14,7" />
+        </Style>
+        <Style Selector="Border.statusPill.running">
+            <Setter Property="Background" Value="{DynamicResource SuccessSubtleBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Ellipse.statusDot">
+            <Setter Property="Fill" Value="{DynamicResource TextTertiaryBrush}" />
+        </Style>
+        <Style Selector="Ellipse.statusDot.running">
+            <Setter Property="Fill" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Border.statusPill.running Ellipse.statusDot">
+            <Setter Property="Fill" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.statusPillText">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.statusPill.running TextBlock.statusPillText">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+
+        <!-- Buttons -->
+        <Style Selector="Button.action">
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Padding" Value="16,6" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="Button.link">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+    </Application.Styles>
+</Application>
