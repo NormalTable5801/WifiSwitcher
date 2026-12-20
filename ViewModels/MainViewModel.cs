@@ -49,7 +49,7 @@ public partial class MainViewModel : ViewModelBase
         IsAutoStartSupported = _autoStartService.IsSupported;
         PlatformText = _wifiService.IsSimulated
             ? "运行平台：非 Windows（模拟 Wi-Fi）"
-            : "运行平台：Windows（真实 netsh）";
+            : "运行平台：Windows（原生 WLAN API）";
 
         _timer = new DispatcherTimer
         {
@@ -73,8 +73,8 @@ public partial class MainViewModel : ViewModelBase
 
         _log.Add($"配置目录：{_settingsService.ConfigDirectory}");
         _log.Add(_wifiService.IsSimulated
-            ? "当前为 Linux/模拟模式：界面和流程可测试，但不会执行真实 netsh。"
-            : "当前为 Windows 模式：将调用 netsh 操作 Wi-Fi。");
+            ? "当前为 Linux/模拟模式：界面和流程可测试，但不会执行真实 Wi-Fi 切换。"
+            : "当前为 Windows 模式：将调用 Windows WLAN API 操作 Wi-Fi。");
         _log.Add(string.IsNullOrWhiteSpace(detectedInterface)
             ? $"未能自动识别无线网卡，继续使用：{InterfaceName}"
             : $"已自动识别无线网卡：{InterfaceName}");

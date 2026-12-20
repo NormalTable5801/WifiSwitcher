@@ -6,7 +6,7 @@ using WifiSwitcher.Models;
 namespace WifiSwitcher.Services;
 
 /// <summary>
-/// Linux/非 Windows 开发环境的模拟实现。不会执行 netsh，方便在 Ubuntu 上调试界面和流程。
+/// Linux/非 Windows 开发环境的模拟实现。不会执行真实 Wi-Fi 切换，方便在 Ubuntu 上调试界面和流程。
 /// 如果热点 SSID 包含 fail（不区分大小写），第一次连接会故意失败，用于测试“重试”弹窗。
 /// </summary>
 public sealed class MockWifiService : IWifiService
@@ -38,7 +38,7 @@ public sealed class MockWifiService : IWifiService
     {
         try
         {
-            log("[模拟] 当前是非 Windows 开发环境，不会真正执行 netsh。");
+            log("[模拟] 当前是非 Windows 开发环境，不会真正执行 Wi-Fi 切换。");
 
             var current = _currentSsid;
             log($"[模拟] 当前 Wi-Fi：{current ?? "未连接"}");

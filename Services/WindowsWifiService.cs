@@ -1,12 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Globalization;
 using System.Linq;
 using System.Net.NetworkInformation;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.RegularExpressions;
+using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
 using WifiSwitcher.Models;
@@ -14,38 +10,31 @@ using WifiSwitcher.Models;
 namespace WifiSwitcher.Services;
 
 /// <summary>
-/// Windows 实现：调用 netsh wlan 读取/切换 Wi-Fi。
+/// Windows 实现：直接调用原生 WLAN API 读取/切换 Wi-Fi，当前 SSID 从 WLAN-AutoConfig
+/// 事件日志读取。不使用受位置权限限制的 API，也不依赖 netsh。
 /// </summary>
+[SupportedOSPlatform("windows")]
 public sealed class WindowsWifiService : IWifiService
 {
-    private static readonly Regex SsidRegex = new(
-        @"^\s*SSID\s*:\s*(.+?)\s*$",
-        RegexOptions.Compiled | RegexOptions.Multiline);
-
-    private static readonly Regex ProfileRegex = new(
-        @"^\s*(?:All User Profile|所有用户配置文件)\s*:\s*(.+?)\s*$",
-        RegexOptions.Compiled | RegexOptions.Multiline);
-
-    static WindowsWifiService()
-    {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-    }
-
     public bool IsSimulated => false;
 
     public string? DetectInterfaceName()
     {
+        var candidate = FindPhysicalWirelessInterface();
+        return string.IsNullOrWhiteSpace(candidate?.Name) ? null : candidate.Name.Trim();
+    }
+
+    private static NetworkInterface? FindPhysicalWirelessInterface()
+    {
         try
         {
             // 优先正在工作的物理无线网卡，排除 Microsoft Wi-Fi Direct 虚拟适配器（如“本地连接* 1”）。
-            var candidate = NetworkInterface.GetAllNetworkInterfaces()
+            return NetworkInterface.GetAllNetworkInterfaces()
                 .Where(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)
                 .Where(n => !IsVirtualAdapterName(n.Name))
                 .OrderByDescending(n => n.OperationalStatus == OperationalStatus.Up)
                 .ThenByDescending(n => n.Speed)
                 .FirstOrDefault();
-
-            return string.IsNullOrWhiteSpace(candidate?.Name) ? null : candidate.Name.Trim();
         }
         catch
         {
@@ -59,23 +48,224 @@ public sealed class WindowsWifiService : IWifiService
             || name.StartsWith("Local Area Connection*", StringComparison.OrdinalIgnoreCase);
     }
 
+    public Task<string?> GetCurrentSsidAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            var wlanInterface = ResolveTargetInterface(string.Empty);
+            if (wlanInterface is null)
+            {
+                return Task.FromResult<string?>(null);
+            }
+
+            return Task.FromResult(WlanEventLogReader.TryGetCurrentSsid(wlanInterface.Id));
+        }
+        catch
+        {
+            return Task.FromResult<string?>(null);
+        }
+    }
+
+    public async Task<WifiSwitchResult> SwitchToHotspotAsync(
+        AppSettings settings,
+        Action<string> log,
+        CancellationToken cancellationToken = default)
+    {
+        var hotspotSsid = settings.HotspotSsid.Trim();
+        var campusSsid = settings.CampusSsid.Trim();
+        var timeout = Math.Clamp(settings.TimeoutSeconds, 5, 300);
+
+        if (string.IsNullOrWhiteSpace(hotspotSsid))
+        {
+            return WifiSwitchResult.Fail("请先填写热点 SSID。");
+        }
+
+        try
+        {
+            var wlanInterface = ResolveTargetInterface(settings.InterfaceName.Trim());
+            if (wlanInterface is null)
+            {
+                return WifiSwitchResult.Fail("未找到可用的无线网卡，请确认 WLAN AutoConfig 服务（wlansvc）正在运行。");
+            }
+
+            IReadOnlyList<string> savedProfiles;
+            try
+            {
+                savedProfiles = NativeWlanApi.GetProfileNames(wlanInterface.Id);
+            }
+            catch (WlanApiException ex)
+            {
+                log($"读取已保存的 Wi-Fi 配置失败：{ex.Message}");
+                savedProfiles = Array.Empty<string>();
+            }
+
+            var hotspotProfile = ResolveHotspotProfile(
+                savedProfiles,
+                settings.HotspotProfile.Trim(),
+                hotspotSsid);
+
+            if (savedProfiles.Count > 0
+                && !savedProfiles.Any(p => string.Equals(p, hotspotProfile, StringComparison.OrdinalIgnoreCase)))
+            {
+                return WifiSwitchResult.Fail(
+                    $"未在系统已保存的 Wi-Fi 配置中找到热点“{hotspotSsid}”。请先手动连接一次该热点，然后再试。");
+            }
+
+            var current = GetCurrentSsid(wlanInterface.Id);
+            log($"当前 Wi-Fi：{current ?? "未连接"}");
+
+            if (string.Equals(current, hotspotSsid, StringComparison.Ordinal))
+            {
+                log($"已经连接目标热点 {hotspotSsid}，无需切换。");
+                return WifiSwitchResult.Ok($"已连接 {hotspotSsid}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(campusSsid)
+                && string.Equals(current, campusSsid, StringComparison.Ordinal))
+            {
+                log($"检测到校园网 {campusSsid}，正在断开...");
+                var disconnectCode = NativeWlanApi.Disconnect(wlanInterface.Id);
+                if (disconnectCode != 0)
+                {
+                    log($"断开命令返回异常：{NativeWlanApi.DescribeError(disconnectCode)}");
+                }
+
+                await Task.Delay(1500, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                log("当前不是校园网，直接尝试切换热点。");
+            }
+
+            log($"正在连接热点：{hotspotSsid}（配置文件：{hotspotProfile}）");
+            var connectCode = NativeWlanApi.Connect(wlanInterface.Id, hotspotProfile, hotspotSsid);
+            if (connectCode != 0)
+            {
+                return WifiSwitchResult.Fail($"连接热点失败：{NativeWlanApi.DescribeError(connectCode)}");
+            }
+
+            var deadline = DateTime.UtcNow.AddSeconds(timeout);
+            var lastState = WlanInterfaceState.NotReady;
+            string? lastSsid = current;
+
+            while (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(1200, cancellationToken).ConfigureAwait(false);
+
+                try
+                {
+                    lastState = NativeWlanApi.GetInterfaceState(wlanInterface.Id);
+                }
+                catch
+                {
+                    // 查询状态偶发失败时继续等待下一轮。
+                }
+
+                lastSsid = WlanEventLogReader.TryGetCurrentSsid(wlanInterface.Id);
+                if (string.Equals(lastSsid, hotspotSsid, StringComparison.Ordinal)
+                    && lastState == WlanInterfaceState.Connected)
+                {
+                    log($"已成功连接到热点：{hotspotSsid}");
+                    return WifiSwitchResult.Ok($"已连接 {hotspotSsid}");
+                }
+            }
+
+            var currentText = lastSsid ?? DescribeState(lastState);
+            return WifiSwitchResult.Fail(
+                $"等待 {timeout} 秒仍未连接到 {hotspotSsid}，当前是：{currentText}。");
+        }
+        catch (OperationCanceledException)
+        {
+            return WifiSwitchResult.Cancel();
+        }
+        catch (WlanApiException ex)
+        {
+            return WifiSwitchResult.Fail($"访问 Windows WLAN 服务失败：{ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            return WifiSwitchResult.Fail($"切换过程出错：{ex.Message}");
+        }
+    }
+
+    private static string? GetCurrentSsid(Guid interfaceGuid)
+    {
+        try
+        {
+            return WlanEventLogReader.TryGetCurrentSsid(interfaceGuid);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 找到设置里对应的无线网卡（映射到 WLAN API 的接口 GUID）。
+    /// 接口名来自系统网卡名称；匹配不到时回退到自动识别出的物理无线网卡。
+    /// </summary>
+    private static WlanInterface? ResolveTargetInterface(string interfaceName)
+    {
+        var wlanInterfaces = NativeWlanApi.EnumerateInterfaces();
+        if (wlanInterfaces.Count == 0)
+        {
+            return null;
+        }
+
+        var nicById = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)
+            .Select(n => (Nic: n, Guid: TryParseNicGuid(n)))
+            .Where(x => x.Guid is not null)
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(interfaceName))
+        {
+            var namedNic = nicById.FirstOrDefault(
+                x => string.Equals(x.Nic.Name.Trim(), interfaceName, StringComparison.OrdinalIgnoreCase));
+            if (namedNic.Guid is not null)
+            {
+                var match = wlanInterfaces.FirstOrDefault(
+                    w => w.Id == namedNic.Guid.Value);
+                if (match is not null)
+                {
+                    return match;
+                }
+            }
+        }
+
+        var physical = FindPhysicalWirelessInterface();
+        if (physical is not null)
+        {
+            var physicalGuid = TryParseNicGuid(physical);
+            if (physicalGuid is not null)
+            {
+                var match = wlanInterfaces.FirstOrDefault(w => w.Id == physicalGuid.Value);
+                if (match is not null)
+                {
+                    return match;
+                }
+            }
+        }
+
+        return wlanInterfaces[0];
+    }
+
+    private static Guid? TryParseNicGuid(NetworkInterface networkInterface)
+    {
+        return Guid.TryParse(networkInterface.Id, out var guid) ? guid : null;
+    }
+
     /// <summary>
     /// 从 Windows 已保存的 Wi-Fi 配置里找出热点对应的配置文件名称。
     /// 用户只需要填热点 SSID：同名配置优先；找不到时兼容旧配置里单独保存的名称或 "SSID 2" 这类重名配置。
     /// </summary>
-    private static async Task<string> ResolveHotspotProfileAsync(
+    private static string ResolveHotspotProfile(
+        IReadOnlyList<string> savedProfiles,
         string configuredProfile,
-        string hotspotSsid,
-        CancellationToken cancellationToken)
+        string hotspotSsid)
     {
-        var (code, output) = await RunNetshAsync(
-            new[] { "wlan", "show", "profiles" },
-            cancellationToken).ConfigureAwait(false);
-
-        var savedProfiles = code == 0
-            ? ProfileRegex.Matches(output).Select(m => m.Groups[1].Value.Trim()).Where(p => p.Length > 0).ToList()
-            : new List<string>();
-
         if (savedProfiles.Count == 0)
         {
             return string.IsNullOrWhiteSpace(configuredProfile) ? hotspotSsid : configuredProfile;
@@ -109,220 +299,18 @@ public sealed class WindowsWifiService : IWifiService
         return derived ?? (string.IsNullOrWhiteSpace(configuredProfile) ? hotspotSsid : configuredProfile);
     }
 
-    public async Task<string?> GetCurrentSsidAsync(CancellationToken cancellationToken = default)
+    private static string DescribeState(WlanInterfaceState state)
     {
-        var (code, output) = await RunNetshAsync(
-            new[] { "wlan", "show", "interfaces" },
-            cancellationToken).ConfigureAwait(false);
-
-        if (code != 0)
+        return state switch
         {
-            return null;
-        }
-
-        var match = SsidRegex.Match(output);
-        return match.Success ? match.Groups[1].Value.Trim() : null;
-    }
-
-    public async Task<WifiSwitchResult> SwitchToHotspotAsync(
-        AppSettings settings,
-        Action<string> log,
-        CancellationToken cancellationToken = default)
-    {
-        var interfaceName = settings.InterfaceName.Trim();
-        if (string.IsNullOrWhiteSpace(interfaceName))
-        {
-            interfaceName = DetectInterfaceName() ?? "WLAN";
-        }
-
-        var campusSsid = settings.CampusSsid.Trim();
-        var hotspotSsid = settings.HotspotSsid.Trim();
-        var timeout = Math.Clamp(settings.TimeoutSeconds, 5, 300);
-
-        if (string.IsNullOrWhiteSpace(hotspotSsid))
-        {
-            return WifiSwitchResult.Fail("请先填写热点 SSID。");
-        }
-
-        var hotspotProfile = await ResolveHotspotProfileAsync(
-            settings.HotspotProfile.Trim(),
-            hotspotSsid,
-            cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            var current = await GetCurrentSsidAsync(cancellationToken).ConfigureAwait(false);
-            log($"当前 Wi-Fi：{current ?? "未连接"}");
-
-            if (string.Equals(current, hotspotSsid, StringComparison.Ordinal))
-            {
-                log($"已经连接目标热点 {hotspotSsid}，无需切换。");
-                return WifiSwitchResult.Ok($"已连接 {hotspotSsid}");
-            }
-
-            if (!string.IsNullOrWhiteSpace(campusSsid)
-                && string.Equals(current, campusSsid, StringComparison.Ordinal))
-            {
-                log($"检测到校园网 {campusSsid}，正在断开...");
-                var (disconnectCode, disconnectOutput) = await RunNetshAsync(
-                    new[] { "wlan", "disconnect", $"interface={interfaceName}" },
-                    cancellationToken).ConfigureAwait(false);
-
-                if (disconnectCode != 0)
-                {
-                    log($"断开命令返回异常：{Truncate(disconnectOutput, 200)}");
-                }
-
-                await Task.Delay(1500, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                log("当前不是校园网，直接尝试切换热点。");
-            }
-
-            log($"正在连接热点：{hotspotSsid}（配置文件：{hotspotProfile}）");
-            var (connectCode, connectOutput) = await RunNetshAsync(
-                new[]
-                {
-                    "wlan",
-                    "connect",
-                    $"name={hotspotProfile}",
-                    $"ssid={hotspotSsid}",
-                    $"interface={interfaceName}",
-                },
-                cancellationToken).ConfigureAwait(false);
-
-            if (!string.IsNullOrWhiteSpace(connectOutput))
-            {
-                log("netsh 返回：" + Truncate(string.Join(" ", connectOutput.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), 300));
-            }
-
-            if (connectCode != 0)
-            {
-                return WifiSwitchResult.Fail($"连接命令执行失败：{Truncate(connectOutput, 300)}");
-            }
-
-            var deadline = DateTime.UtcNow.AddSeconds(timeout);
-            while (DateTime.UtcNow < deadline)
-            {
-                await Task.Delay(1200, cancellationToken).ConfigureAwait(false);
-                var nowSsid = await GetCurrentSsidAsync(cancellationToken).ConfigureAwait(false);
-                if (string.Equals(nowSsid, hotspotSsid, StringComparison.Ordinal))
-                {
-                    log($"已成功连接到热点：{hotspotSsid}");
-                    return WifiSwitchResult.Ok($"已连接 {hotspotSsid}");
-                }
-            }
-
-            var lastSsid = await GetCurrentSsidAsync(cancellationToken).ConfigureAwait(false);
-            return WifiSwitchResult.Fail(
-                $"等待 {timeout} 秒仍未连接到 {hotspotSsid}，当前是：{lastSsid ?? "未连接"}。");
-        }
-        catch (OperationCanceledException)
-        {
-            return WifiSwitchResult.Cancel();
-        }
-        catch (Exception ex)
-        {
-            return WifiSwitchResult.Fail($"切换过程出错：{ex.Message}");
-        }
-    }
-
-    private static async Task<(int Code, string Output)> RunNetshAsync(
-        IEnumerable<string> arguments,
-        CancellationToken cancellationToken)
-    {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = "netsh",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = GetConsoleEncoding(),
-            StandardErrorEncoding = GetConsoleEncoding(),
+            WlanInterfaceState.Connected => "已连接",
+            WlanInterfaceState.Disconnected => "未连接",
+            WlanInterfaceState.Disconnecting => "正在断开",
+            WlanInterfaceState.Associating => "正在关联 Wi-Fi",
+            WlanInterfaceState.Authenticating => "正在认证",
+            WlanInterfaceState.Discovering => "正在搜索网络",
+            WlanInterfaceState.AdHocNetworkFormed => "临时网络已连接",
+            _ => "网卡未就绪",
         };
-
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = new Process { StartInfo = startInfo };
-        try
-        {
-            if (!process.Start())
-            {
-                return (1, "无法启动 netsh。");
-            }
-        }
-        catch (Exception ex)
-        {
-            return (1, ex.Message);
-        }
-
-        var stdOutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stdErrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-
-        try
-        {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch
-            {
-                // 忽略终止失败。
-            }
-
-            throw;
-        }
-
-        var stdOut = await stdOutTask.ConfigureAwait(false);
-        var stdErr = await stdErrTask.ConfigureAwait(false);
-
-        var combined = string.Join(
-            Environment.NewLine,
-            new[] { stdOut, stdErr }.Where(s => !string.IsNullOrWhiteSpace(s)));
-
-        return (process.ExitCode, combined.Trim());
-    }
-
-    [DllImport("kernel32.dll")]
-    private static extern int GetOEMCP();
-
-    private static Encoding GetConsoleEncoding()
-    {
-        try
-        {
-            // 用系统 OEM 代码页解码 netsh 输出，而不是跟随用户“区域格式”设置，
-            // 否则系统是中文、区域格式设成英文时可能把中文 SSID 解码坏。
-            return Encoding.GetEncoding(GetOEMCP());
-        }
-        catch
-        {
-            try
-            {
-                return Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
-            }
-            catch
-            {
-                return Encoding.UTF8;
-            }
-        }
-    }
-
-    private static string Truncate(string value, int maxLength)
-    {
-        if (string.IsNullOrEmpty(value) || value.Length <= maxLength)
-        {
-            return value;
-        }
-
-        return value[..maxLength] + "...";
     }
 }
