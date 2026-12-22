@@ -92,7 +92,7 @@ dotnet publish WifiSwitcher.csproj -c Release -r win-x64 \
 - 开机自启：`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，值名 `WifiHotspotSwitcher`，命令为 `"程序路径" --minimized`。
 - 单实例：命名 `Mutex` 阻止重复启动；Windows 上第二个实例通过命名 `EventWaitHandle` 唤醒已有窗口。
 - 定时：`DispatcherTimer` 每 500 ms 检查一次；触发时间前运行则按时执行，睡眠唤醒后 10 分钟内补触发。
-- 提前提醒：到达“触发时间 − 提前提醒分钟数”（默认 5 分钟，`ReminderMinutes` 可在设置中改，0 为关闭）时，在屏幕右下角弹出 `HotspotReminderWindow`：`ShowActivated="False"`，Windows 下再设置 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`，不抢当前窗口焦点，约 20 秒自动关闭；每个触发周期只提醒一次。
+- 提前提醒：到达“触发时间 − 提前提醒分钟数”（默认 5 分钟，`ReminderMinutes` 可在设置中改，0 为关闭）时，在屏幕右下角弹出 `HotspotReminderWindow`：`ShowActivated="False"`，Windows 下再设置 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`，不抢当前窗口焦点，20 秒自动关闭；每个触发周期只提醒一次。
 - 失败重试：`TriggerSwitchAsync` 在失败时循环调用 `ShowRetryDialogAsync`，用户选择重试就重新执行完整切换流程，选择取消则结束本次。
 - Wi-Fi 切换：直接调用 Windows 原生 WLAN API（`wlanapi.dll`）：`WlanEnumInterfaces` 枚举无线网卡，`WlanGetProfileList` 读取已保存配置，`WlanDisconnect` 断开校园网，`WlanConnect` 连接热点，并轮询不受位置限制的 `WlanQueryInterface(wlan_intf_opcode_interface_state)` 等待连接成功。
 - 当前 SSID：读取系统事件日志 `Microsoft-Windows-WLAN-AutoConfig/Operational` 最新一条 8001（连接成功，含 SSID）或 8003（已断开）事件，避免调用受位置权限限制的 `wlan_intf_opcode_current_connection` 查询。

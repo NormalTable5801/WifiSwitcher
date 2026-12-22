@@ -96,7 +96,7 @@
                                            Classes="caption"
                                            VerticalAlignment="Bottom"
                                            Margin="0,0,0,8"
-                                           Text="触发前几分钟在右下角弹出提醒，让手机提前开热点；提醒不抢焦点，约 20 秒后自动消失。" />
+                                           Text="触发前几分钟在右下角弹出提醒，让手机提前开热点；提醒不抢焦点，20 秒后自动消失。" />
                             </Grid>
 
                             <StackPanel Spacing="10" Margin="0,4,0,0">

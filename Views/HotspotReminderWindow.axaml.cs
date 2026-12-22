@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace WifiSwitcher.Views;
 
 /// <summary>
-/// “开手机热点”轻提醒：右下角浮出，不激活窗口、不抢焦点，约 20 秒后自动关闭。
+/// “开手机热点”轻提醒：右下角浮出，不激活窗口、不抢焦点，20 秒后自动关闭。
 /// </summary>
 public partial class HotspotReminderWindow : Window
 {
@@ -32,7 +32,7 @@ public partial class HotspotReminderWindow : Window
 
     public HotspotReminderWindow(string triggerTime, string hotspotSsid, int minutesBefore) : this()
     {
-        MessageText.Text = $"{triggerTime} 将自动切换到手机热点 {hotspotSsid}，请提前打开手机热点（约 {minutesBefore} 分钟后切换）。";
+        MessageText.Text = $"{triggerTime} 将自动切换到手机热点 {hotspotSsid}，请提前打开手机热点（{minutesBefore} 分钟后切换）。";
     }
 
     private void OnReminderOpened(object? sender, EventArgs e)

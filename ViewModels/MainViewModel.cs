@@ -641,7 +641,7 @@ public partial class MainViewModel : ViewModelBase
             ? HotspotSsid
             : _settings.HotspotSsid;
 
-        _log.Add($"提前提醒：约 {minutes} 分钟后（{trigger}）将切换到手机热点 {hotspotSsid}，已弹出提醒。");
+        _log.Add($"提前提醒：{minutes} 分钟后（{trigger}）将切换到手机热点 {hotspotSsid}，已弹出提醒。");
 
         try
         {
