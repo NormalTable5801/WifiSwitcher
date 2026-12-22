@@ -7,7 +7,7 @@
     <ApplicationIcon>Assets\app-icon.ico</ApplicationIcon>
     <AssemblyName>WifiSwitcher</AssemblyName>
     <RootNamespace>WifiSwitcher</RootNamespace>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <Authors>WifiSwitcher</Authors>
     <Product>Wi-Fi 定时切换助手</Product>
   </PropertyGroup>
