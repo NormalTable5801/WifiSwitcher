@@ -81,6 +81,15 @@ public sealed class SettingsService
         settings.TriggerTime = string.IsNullOrWhiteSpace(settings.TriggerTime)
             ? "23:30"
             : settings.TriggerTime.Trim();
+        if (settings.ReminderMinutes < 0)
+        {
+            settings.ReminderMinutes = 5;
+        }
+        else if (settings.ReminderMinutes > 120)
+        {
+            settings.ReminderMinutes = 120;
+        }
+
         settings.TimeoutSeconds = settings.TimeoutSeconds <= 0
             ? 25
             : Math.Clamp(settings.TimeoutSeconds, 5, 300);

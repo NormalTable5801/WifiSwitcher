@@ -1,0 +1,56 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="WifiSwitcher.Views.HotspotReminderWindow"
+        Title="开手机热点提醒"
+        Icon="/Assets/app-icon.ico"
+        Width="380"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        WindowDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        WindowStartupLocation="Manual">
+
+    <Border Background="{DynamicResource CardBackgroundBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="14"
+            Padding="18,16"
+            BoxShadow="0 8 24 0 #33000000">
+        <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <Border Width="40"
+                        Height="40"
+                        CornerRadius="20"
+                        Background="{DynamicResource WarningSubtleBrush}"
+                        VerticalAlignment="Top">
+                    <TextBlock Text="!"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource WarningBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                    <TextBlock Text="记得开手机热点"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="MessageText"
+                               TextWrapping="Wrap"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Grid>
+
+            <Button Content="知道了"
+                    Click="OnCloseClick"
+                    Classes="action"
+                    HorizontalAlignment="Right"
+                    MinWidth="88" />
+        </StackPanel>
+    </Border>
+</Window>

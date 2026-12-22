@@ -25,6 +25,8 @@ public partial class MainViewModel : ViewModelBase
     private AppSettings _settings;
     private Window? _ownerWindow;
     private DateTime? _nextRun;
+    private DateTime? _reminderShownFor;
+    private HotspotReminderWindow? _reminderWindow;
     private bool _switchInProgress;
 
     public MainViewModel()
@@ -98,6 +100,9 @@ public partial class MainViewModel : ViewModelBase
     public partial string TriggerTime { get; set; } = "23:30";
 
     [ObservableProperty]
+    public partial string ReminderMinutesText { get; set; } = "5";
+
+    [ObservableProperty]
     public partial string TimeoutSecondsText { get; set; } = "25";
 
     [ObservableProperty]
@@ -136,6 +141,9 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string NextRunText { get; set; } = "下次触发：--";
+
+    [ObservableProperty]
+    public partial string NextReminderDisplay { get; set; } = "--";
 
     [ObservableProperty]
     public partial string SchedulerStatusText { get; set; } = "定时状态：已停止";
@@ -247,6 +255,7 @@ public partial class MainViewModel : ViewModelBase
     {
         IsSchedulerEnabled = false;
         _nextRun = null;
+        CloseReminderWindow();
         _log.Add("定时已停止。");
         RefreshStatusTexts();
     }
@@ -261,6 +270,7 @@ public partial class MainViewModel : ViewModelBase
     private void Exit()
     {
         _timer.Stop();
+        CloseReminderWindow();
         _log.EntryAdded -= OnLogEntryAdded;
         ExitRequested?.Invoke();
     }
@@ -294,6 +304,7 @@ public partial class MainViewModel : ViewModelBase
         CampusSsid = settings.CampusSsid;
         HotspotSsid = settings.HotspotSsid;
         TriggerTime = settings.TriggerTime;
+        ReminderMinutesText = settings.ReminderMinutes.ToString();
         TimeoutSecondsText = settings.TimeoutSeconds.ToString();
         RepeatDaily = settings.RepeatDaily;
         AutoStart = settings.AutoStart;
@@ -335,6 +346,14 @@ public partial class MainViewModel : ViewModelBase
             return false;
         }
 
+        if (!int.TryParse(ReminderMinutesText.Trim(), out var reminderMinutes)
+            || reminderMinutes < 0
+            || reminderMinutes > 120)
+        {
+            ValidationMessage = "提前提醒分钟数应为 0–120 的整数（0 表示关闭提醒）。";
+            return false;
+        }
+
         if (!int.TryParse(TimeoutSecondsText.Trim(), out var timeout)
             || timeout < 5
             || timeout > 300)
@@ -352,6 +371,7 @@ public partial class MainViewModel : ViewModelBase
             HotspotProfile = hotspotSsid,
             HotspotSsid = hotspotSsid,
             TriggerTime = TriggerTime.Trim().Replace('：', ':'),
+            ReminderMinutes = reminderMinutes,
             TimeoutSeconds = timeout,
             RepeatDaily = RepeatDaily,
             AutoStart = AutoStart,
@@ -504,6 +524,7 @@ public partial class MainViewModel : ViewModelBase
 
         if (now < _nextRun.Value)
         {
+            TryShowHotspotReminder(now, _nextRun.Value);
             return;
         }
 
@@ -556,6 +577,7 @@ public partial class MainViewModel : ViewModelBase
             SchedulerStateText = "已停止";
             NextRunText = "下次触发：--";
             NextRunDisplay = "--";
+            NextReminderDisplay = "--";
             BadgeText = IsBusy ? "正在切换..." : "定时已停止";
             return;
         }
@@ -568,13 +590,97 @@ public partial class MainViewModel : ViewModelBase
         {
             NextRunText = "下次触发：计算中...";
             NextRunDisplay = "计算中...";
+            NextReminderDisplay = _settings.ReminderMinutes > 0 ? "计算中..." : "已关闭";
         }
         else
         {
             var next = _nextRun.Value.ToString("yyyy-MM-dd HH:mm:ss");
             NextRunText = "下次触发：" + next;
             NextRunDisplay = next;
+
+            if (_settings.ReminderMinutes <= 0)
+            {
+                NextReminderDisplay = "已关闭";
+            }
+            else
+            {
+                var remindAt = _nextRun.Value.AddMinutes(-_settings.ReminderMinutes);
+                var now = nowOverride ?? DateTime.Now;
+                NextReminderDisplay = _reminderShownFor == _nextRun.Value && now >= remindAt
+                    ? $"已提醒（{remindAt:HH:mm}）"
+                    : remindAt.ToString("yyyy-MM-dd HH:mm:ss");
+            }
         }
+    }
+
+    /// <summary>
+    /// 到达“触发前 N 分钟”时弹出一次不抢焦点的开热点提醒。
+    /// </summary>
+    private void TryShowHotspotReminder(DateTime now, DateTime nextRun)
+    {
+        var minutes = _settings.ReminderMinutes;
+        if (minutes <= 0)
+        {
+            return;
+        }
+
+        var remindAt = nextRun.AddMinutes(-minutes);
+        if (now < remindAt || _reminderShownFor == nextRun)
+        {
+            return;
+        }
+
+        _reminderShownFor = nextRun;
+        ShowHotspotReminder(nextRun, minutes);
+    }
+
+    private void ShowHotspotReminder(DateTime nextRun, int minutes)
+    {
+        var trigger = nextRun.ToString("HH:mm");
+        var hotspotSsid = string.IsNullOrWhiteSpace(_settings.HotspotSsid)
+            ? HotspotSsid
+            : _settings.HotspotSsid;
+
+        _log.Add($"提前提醒：约 {minutes} 分钟后（{trigger}）将切换到手机热点 {hotspotSsid}，已弹出提醒。");
+
+        try
+        {
+            CloseReminderWindow();
+
+            var window = new HotspotReminderWindow(trigger, hotspotSsid, minutes);
+            _reminderWindow = window;
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_reminderWindow, window))
+                {
+                    _reminderWindow = null;
+                }
+            };
+            window.Show();
+        }
+        catch (Exception ex)
+        {
+            _log.Add("显示开热点提醒失败：" + ex.Message);
+        }
+    }
+
+    private void CloseReminderWindow()
+    {
+        if (_reminderWindow is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _reminderWindow.Close();
+        }
+        catch
+        {
+            // 提醒窗口可能已被用户关闭，忽略即可。
+        }
+
+        _reminderWindow = null;
     }
 
     private void OnLogEntryAdded(string line)

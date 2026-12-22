@@ -22,6 +22,9 @@ public sealed class AppSettings
     /// <summary>每天触发时间，格式 HH:mm。</summary>
     public string TriggerTime { get; set; } = "23:30";
 
+    /// <summary>触发前多少分钟弹出“开手机热点”提醒；0 表示关闭提醒。</summary>
+    public int ReminderMinutes { get; set; } = 5;
+
     /// <summary>等待热点连接成功的秒数。</summary>
     public int TimeoutSeconds { get; set; } = 25;
 
@@ -41,6 +44,7 @@ public sealed class AppSettings
         HotspotProfile = HotspotProfile,
         HotspotSsid = HotspotSsid,
         TriggerTime = TriggerTime,
+        ReminderMinutes = ReminderMinutes,
         TimeoutSeconds = TimeoutSeconds,
         RepeatDaily = RepeatDaily,
         AutoStart = AutoStart,
